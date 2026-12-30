@@ -6,8 +6,6 @@ window.MISULAND_CONFIG = {
   SUPABASE_URL: "https://kbtzxarvvpxfhhkgikql.supabase.co",
   SUPABASE_ANON_KEY: "sb_publishable__BWPEEb2LqzPOjHoEoMKFA_R3rqIv4v",
 
-  // รหัสผ่านเข้าหน้า Dashboard ร้าน (กันคนนอกเปิดดู) — เปลี่ยนเป็นอะไรก็ได้
-  ADMIN_PASSCODE: "misu2026",
 
   // ลิงก์ LINE OA ร้าน (ไว้โปรโมตคูปองในหน้า confirm)
   LINE_OA_URL: "https://line.me/R/ti/p/%40605cjoud",

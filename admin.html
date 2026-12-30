@@ -80,9 +80,11 @@ header button#clearday{border:none;border-radius:10px;padding:7px 12px;backgroun
 
 <div id="gate">
   <div style="font-size:40px">🔒</div>
-  <div>Dashboard ร้าน — ใส่รหัสผ่าน</div>
-  <input id="pass" type="password" placeholder="รหัสผ่าน" autocomplete="off">
+  <div>Dashboard ร้าน — เข้าด้วยบัญชีร้าน</div>
+  <input id="email" type="email" placeholder="อีเมล" autocomplete="username">
+  <input id="pass" type="password" placeholder="รหัสผ่าน" autocomplete="current-password">
   <button id="enter">เข้าสู่ระบบ</button>
+  <div id="gate-msg" role="status" style="font-size:14px"></div>
 </div>
 
 <header>
@@ -152,14 +154,26 @@ const STATUSES=["รอตรวจสลิป","ยืนยันแล้ว
 
 document.getElementById('enter').onclick=tryPass;
 document.getElementById('pass').addEventListener('keydown',e=>{if(e.key==='Enter')tryPass();});
-function tryPass(){
-  if(document.getElementById('pass').value===CFG.ADMIN_PASSCODE){
-    document.getElementById('gate').style.display='none';
-    try{_ac=_ac||new (window.AudioContext||window.webkitAudioContext)();}catch(e){} // warm-up เสียง (ต้องมาจาก user gesture)
-    init();
-  }
-  else{document.getElementById('pass').value='';document.getElementById('pass').placeholder='รหัสผิด ลองใหม่';}
+// เข้าด้วยบัญชีที่ว่านสร้างใน Supabase · สิทธิ์ตรวจที่ฐานข้อมูล (is_shop_admin) ไม่ใช่ในหน้าเว็บ
+async function enterIfAdmin(){
+  const {data}=await supa.auth.getSession(); if(!data.session) return;
+  const r=await supa.rpc('is_shop_admin');
+  if(r.error){ gateMsg('เช็คสิทธิ์ไม่ได้ เน็ตอาจสะดุด ลองใหม่อีกครั้ง'); return; }
+  if(r.data!==true){ await supa.auth.signOut(); gateMsg('บัญชีนี้ยังไม่ได้รับสิทธิ์หลังบ้าน'); return; }
+  document.getElementById('gate').style.display='none';
+  try{_ac=_ac||new (window.AudioContext||window.webkitAudioContext)();}catch(e){}
+  init();
 }
+function gateMsg(m){const e=document.getElementById('gate-msg');e.textContent=m;}
+async function tryPass(){
+  const email=document.getElementById('email').value.trim(),password=document.getElementById('pass').value;
+  gateMsg('กำลังเข้า...');
+  const {error}=await supa.auth.signInWithPassword({email,password});
+  document.getElementById('pass').value='';
+  if(error){gateMsg('เข้าไม่ได้ เช็คอีเมลกับรหัสผ่านอีกครั้ง');return;}
+  gateMsg(''); enterIfAdmin();
+}
+enterIfAdmin();
 function thaiDate(){return new Date(Date.now()+7*3600*1000).toISOString().slice(0,10);}
 const dateEl=document.getElementById('date');
 
@@ -289,7 +303,7 @@ function render(){
 
 function orderCard(o,qno){
   const el=document.createElement('div'); el.className='order s-'+o.status;
-  const itemsTxt=o.items.map(it=>`${it.name} ×${it.qty}`).join(' · ');
+  const itemsTxt=(o.items||[]).filter(Boolean).map(it=>`${it.name} ×${it.qty}`).join(' · ');
   const opts=STATUSES.map(s=>`<option ${s===o.status?'selected':''}>${s}</option>`).join('');
   const typeTag = o.round===6
     ? '<span class="pickup-tag">🏪 รับเองหน้าร้าน</span>'
@@ -297,13 +311,13 @@ function orderCard(o,qno){
   el.innerHTML=`
     <div class="q">#${qno}</div>
     <div class="body">
-      <div class="top"><div class="who">${esc(o.name)} ${typeTag} <span class="badge b-${o.status}">${o.status}</span></div><div class="tot">฿${o.total}</div></div>
+      <div class="top"><div class="who">${esc(o.name)} ${typeTag} <span class="badge b-${esc(o.status)}">${esc(o.status)}</span></div><div class="tot">฿${o.total}</div></div>
       <div class="dorm">📍 ${esc(o.dorm)} · 📞 ${esc(o.contact)}</div>
       <div class="items">${esc(itemsTxt)}</div>
       <div class="ct">${o.round===6?'🏪 รับเองหน้าร้าน (ฟรีค่าส่ง)':'🚚 ค่าส่ง ฿'+(o.shipping||0)} · ยอดโอนรวม ฿${o.total}</div>
       ${o.note?`<div class="note">📝 ${esc(o.note)}</div>`:''}
       <div class="row2">
-        ${o.slip_url?`<a class="slip" href="${o.slip_url}" target="_blank">🧾 ดูสลิป</a>`:'<span class="ct">ไม่มีสลิป</span>'}
+        ${o.slip_url?`<a class="slip" href="${/^https:/.test(o.slip_url)?esc(o.slip_url):'#'}" rel="noopener" target="_blank">🧾 ดูสลิป</a>`:'<span class="ct">ไม่มีสลิป</span>'}
         <select>${opts}</select>
         <button class="del">🗑 ลบ</button>
         <span class="ct">⏱ ${fmtTime(o.created_at)}</span>
@@ -323,7 +337,7 @@ function orderCard(o,qno){
   };
   return el;
 }
-function esc(s){return (s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
+function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
 
 function init(){
   dateEl.value=thaiDate(); load();

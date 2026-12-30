@@ -71,9 +71,11 @@ tr.repeat td{background:#FBF1DD;}
 
 <div id="gate">
   <div style="font-size:40px">📊</div>
-  <div>Dashboard สรุปยอด — ใส่รหัสผ่าน</div>
-  <input id="pass" type="password" placeholder="รหัสผ่าน" autocomplete="off">
+  <div>Dashboard สรุปยอด — เข้าด้วยบัญชีร้าน</div>
+  <input id="email" type="email" placeholder="อีเมล" autocomplete="username">
+  <input id="pass" type="password" placeholder="รหัสผ่าน" autocomplete="current-password">
   <button id="enter">เข้าสู่ระบบ</button>
+  <div id="gate-msg" role="status" style="font-size:14px"></div>
 </div>
 
 <header>
@@ -111,10 +113,25 @@ let mode='day';
 
 document.getElementById('enter').onclick=tryPass;
 document.getElementById('pass').addEventListener('keydown',e=>{if(e.key==='Enter')tryPass();});
-function tryPass(){
-  if(document.getElementById('pass').value===CFG.ADMIN_PASSCODE){document.getElementById('gate').style.display='none';init();}
-  else{document.getElementById('pass').value='';document.getElementById('pass').placeholder='รหัสผิด ลองใหม่';}
+// เข้าด้วยบัญชีที่ว่านสร้างใน Supabase · สิทธิ์ตรวจที่ฐานข้อมูล (is_shop_admin) ไม่ใช่ในหน้าเว็บ
+async function enterIfAdmin(){
+  const {data}=await supa.auth.getSession(); if(!data.session) return;
+  const r=await supa.rpc('is_shop_admin');
+  if(r.error){ gateMsg('เช็คสิทธิ์ไม่ได้ เน็ตอาจสะดุด ลองใหม่อีกครั้ง'); return; }
+  if(r.data!==true){ await supa.auth.signOut(); gateMsg('บัญชีนี้ยังไม่ได้รับสิทธิ์หลังบ้าน'); return; }
+  document.getElementById('gate').style.display='none';
+  init();
 }
+function gateMsg(m){const e=document.getElementById('gate-msg');e.textContent=m;}
+async function tryPass(){
+  const email=document.getElementById('email').value.trim(),password=document.getElementById('pass').value;
+  gateMsg('กำลังเข้า...');
+  const {error}=await supa.auth.signInWithPassword({email,password});
+  document.getElementById('pass').value='';
+  if(error){gateMsg('เข้าไม่ได้ เช็คอีเมลกับรหัสผ่านอีกครั้ง');return;}
+  gateMsg(''); enterIfAdmin();
+}
+enterIfAdmin();
 
 function init(){
   document.getElementById('dpick').value=thaiDate();
@@ -172,7 +189,7 @@ async function loadMonthly(){
   </div>`;
 }
 
-function esc(s){return (s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
+function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
 function baht(n){return '฿'+(n||0).toLocaleString();}
 const ROUND_LABEL=r=>r===5?'รับเลย':'รอบ '+r;
 
